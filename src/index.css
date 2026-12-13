@@ -1,0 +1,128 @@
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+:root {
+  /* Warm ivory canvas */
+  --surface: #f5f4f0;
+  --surface-raised: #fcfcf9;
+  --ink: #1a2826;
+  --forest: #1a3227;
+  --forest-deep: #1f3b2c;
+  --muted: #3f4241;
+  --muted-2: #4b4e4d;
+  --line: #dedad0;
+  --line-strong: #c6c2b7;
+  --badge: #d8dfd6;
+  --badge-text: #1e3129;
+  --disc: #e5e7e1;
+  --btn-bg: #22402f;
+  --btn-fg: #ffffff;
+  --placeholder: #8b908e;
+  --veil: rgba(255, 255, 255, 0.92);
+  --danger: #a8452f;
+  /* Property-owner panel */
+  --owner-bg: #1b3a2c;
+  --owner-fg: #f2f1ea;
+  --owner-muted: rgba(242, 241, 234, 0.72);
+  --owner-rule: rgba(242, 241, 234, 0.2);
+  /* Footer */
+  --footer-bg: #162f24;
+  --footer-fg: #f2f1ea;
+  --footer-muted: rgba(242, 241, 234, 0.64);
+  --footer-rule: rgba(242, 241, 234, 0.16);
+  --footer-sage: #9cb2a2;
+  /* Muted sage accent for oversized numerals */
+  --sage: #bcc9bd;
+}
+
+.dark {
+  --surface: #0d1712;
+  --surface-raised: #16221c;
+  --ink: #e9f0ea;
+  --forest: #c9e5d3;
+  --forest-deep: #a9cbb7;
+  --muted: #b6c2b9;
+  --muted-2: #9dab9f;
+  --line: #2a3a32;
+  --line-strong: #3c4e44;
+  --badge: #1d2f26;
+  --badge-text: #d3e6d9;
+  --disc: #16241d;
+  --btn-bg: #d9efe2;
+  --btn-fg: #0d1712;
+  --placeholder: #8b9a90;
+  --veil: rgba(13, 23, 18, 0.92);
+  --danger: #e08b73;
+  --owner-bg: #14291f;
+  --owner-fg: #eef2ec;
+  --owner-muted: rgba(238, 242, 236, 0.7);
+  --owner-rule: rgba(238, 242, 236, 0.18);
+  --footer-bg: #0f211a;
+  --footer-fg: #eef2ec;
+  --footer-muted: rgba(238, 242, 236, 0.62);
+  --footer-rule: rgba(238, 242, 236, 0.14);
+  --footer-sage: #829c8b;
+  --sage: #375043;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--surface);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-feature-settings: "ss01";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+  }
+
+  ::selection {
+    background: var(--forest-deep);
+    color: #fff;
+  }
+}
+
+@layer components {
+  .pg-input::placeholder {
+    color: var(--placeholder);
+  }
+}
+
+@keyframes pg-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.pg-fade-up {
+  animation: pg-fade-up 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes pg-step-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.pg-step-in {
+  animation: pg-step-in 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
