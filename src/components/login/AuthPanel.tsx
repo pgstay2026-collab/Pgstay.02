@@ -5,7 +5,7 @@ import AccountTypeSelector, { RememberMe } from "./AccountTypeSelector";
 import type { AccountType } from "./AccountTypeSelector";
 import { AuthField, PasswordField } from "../auth/AuthField";
 import { homeRouteForRole, useAuth, type UserRole } from "../auth/authContext";
-import { supabase } from "../../lib/supabase";
+import { getAuthPersistence, setAuthPersistence, supabase } from "../../lib/supabase";
 
 interface Copy {
   heading: string;
@@ -46,7 +46,7 @@ export default function AuthPanel() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [passwordVisible, setPasswordVisible] = useState(false);
-  const [rememberMe, setRememberMe] = useState(true);
+  const [rememberMe, setRememberMe] = useState(() => getAuthPersistence());
   const [errors, setErrors] = useState<Errors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
@@ -95,6 +95,7 @@ export default function AuthPanel() {
     if (Object.keys(cleaned).length > 0) return;
 
     setStatus("loading");
+    setAuthPersistence(rememberMe);
     const trimmedEmail = email.trim().toLowerCase();
     const { data, error } = await supabase.auth.signInWithPassword({
       email: trimmedEmail,

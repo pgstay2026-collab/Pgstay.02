@@ -1,5 +1,59 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient, type SupportedStorage } from "@supabase/supabase-js";
 import type { Database } from "./database.types";
+
+const REMEMBER_ME_KEY = "pgstay.auth.remember_me";
+
+export function getAuthPersistence(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    return window.localStorage.getItem(REMEMBER_ME_KEY) !== "false";
+  } catch {
+    return true;
+  }
+}
+
+export function setAuthPersistence(rememberMe: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(REMEMBER_ME_KEY, rememberMe ? "true" : "false");
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+function createAdaptiveAuthStorage(): SupportedStorage | undefined {
+  if (typeof window === "undefined") return undefined;
+
+  return {
+    getItem(key: string): string | null {
+      try {
+        const primary = getAuthPersistence() ? window.localStorage : window.sessionStorage;
+        return primary.getItem(key);
+      } catch {
+        return null;
+      }
+    },
+    setItem(key: string, value: string): void {
+      try {
+        const persist = getAuthPersistence();
+        const primary = persist ? window.localStorage : window.sessionStorage;
+        const secondary = persist ? window.sessionStorage : window.localStorage;
+        primary.setItem(key, value);
+        secondary.removeItem(key);
+      } catch {
+        /* storage unavailable */
+      }
+    },
+    removeItem(key: string): void {
+      try {
+        window.localStorage.removeItem(key);
+        window.sessionStorage.removeItem(key);
+      } catch {
+        /* storage unavailable */
+      }
+    },
+  };
+}
 
 function requireEnv(name: "VITE_SUPABASE_URL" | "VITE_SUPABASE_PUBLISHABLE_KEY"): string {
   const value = import.meta.env[name];
@@ -28,7 +82,7 @@ export function createSupabaseClient(
       autoRefreshToken: true,
       detectSessionInUrl: true,
       storageKey: "pgstay.auth.token",
-      storage: typeof window !== "undefined" ? window.localStorage : undefined,
+      storage: createAdaptiveAuthStorage(),
     },
   });
 }
