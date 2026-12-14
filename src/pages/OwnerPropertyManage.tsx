@@ -13,6 +13,9 @@ import {
 import { Link, useParams } from "react-router-dom";
 import BedBoard from "../components/owner/BedBoard";
 import StatusPill from "../components/owner/StatusPill";
+import PropertyVerificationStep, {
+  type UploadedVerificationDoc,
+} from "../components/owner/PropertyVerificationStep";
 import { useOwner } from "../components/owner/ownerContext";
 import { useAuth } from "../components/auth/authContext";
 import {
@@ -81,17 +84,24 @@ function OwnerPropertyManageContent({ property }: { property: OwnerProperty }) {
     addBed,
     removeBed,
     setBedStatus,
+    submitPropertyVerification,
   } = useOwner();
   const { user } = useAuth();
 
   const saveTimerRef = useRef<number | null>(null);
 
-  const [tab, setTab] = useState<"information" | "rooms">("information");
+  const [tab, setTab] = useState<"information" | "rooms" | "verification">("information");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
+  const [docName, setDocName] = useState("Ownership proof");
+  const [uploadedDoc, setUploadedDoc] = useState<UploadedVerificationDoc | null>(null);
+  const [verificationNotes, setVerificationNotes] = useState("");
+  const [submittingVerif, setSubmittingVerif] = useState(false);
+  const [verifError, setVerifError] = useState<string | null>(null);
+  const [verifSuccess, setVerifSuccess] = useState<string | null>(null);
 
   const [draft, setDraft] = useState(() => ({
     name: property.name,
@@ -363,6 +373,11 @@ function OwnerPropertyManageContent({ property }: { property: OwnerProperty }) {
           </h1>
           <StatusPill kind="verification" value={property.verification} />
           <StatusPill kind="publication" value={property.publication} />
+          {property.rawPublicationStatus === "Draft" && (
+            <span className="rounded-full bg-[var(--line)] px-3 py-1 text-[12px] font-semibold text-[var(--muted-2)]">
+              Draft
+            </span>
+          )}
         </div>
 
         <p className="mt-4 flex flex-wrap items-center gap-2 text-[15px] text-[var(--muted-2)]">
@@ -381,6 +396,7 @@ function OwnerPropertyManageContent({ property }: { property: OwnerProperty }) {
               [
                 { id: "information", label: "Information" },
                 { id: "rooms", label: "Rooms & beds" },
+                { id: "verification", label: "Verification" },
               ] as const
             ).map((item) => (
               <button
@@ -1072,6 +1088,160 @@ function OwnerPropertyManageContent({ property }: { property: OwnerProperty }) {
                 );
               })}
             </div>
+          )}
+        </div>
+      )}
+
+      {tab === "verification" && (
+        <div className="mt-10 max-w-[780px] space-y-10">
+          <section className="rounded-[22px] border border-[var(--line)] bg-[var(--surface-raised)] p-6">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <p className="text-[11.5px] font-semibold uppercase tracking-[0.16em] text-[var(--forest-deep)]">
+                  Verification &amp; publication status
+                </p>
+                <div className="mt-3 flex flex-wrap items-center gap-2.5">
+                  <StatusPill kind="verification" value={property.verification} />
+                  <StatusPill kind="publication" value={property.publication} />
+                  {property.rawPublicationStatus &&
+                    property.rawPublicationStatus !== property.publication && (
+                      <span className="rounded-full bg-[var(--line)] px-3 py-1 text-[12px] font-semibold text-[var(--muted-2)]">
+                        {property.rawPublicationStatus}
+                      </span>
+                    )}
+                </div>
+              </div>
+            </div>
+
+            <p className="mt-4 text-[14px] leading-[1.6] text-[var(--muted)]">
+              {property.verification === "Verified"
+                ? "Your property is verified. Publishing and student visibility are managed by PGStay Platform Admin."
+                : property.verification === "Pending Review"
+                  ? "Your submission is currently in the PGStay Admin review queue. You cannot publish it directly while review is in progress."
+                  : property.verification === "Additional Information Required"
+                    ? "Platform Admin requested additional details. Update your property details or documentation below and resubmit."
+                    : property.verification === "Rejected"
+                      ? "This verification submission was rejected. Review the reason below, update your details or documents, and resubmit."
+                      : "This property is currently a Draft. Complete your property details and rooms, then submit for Admin verification."}
+            </p>
+
+            {property.verification === "Rejected" && property.rejectionReason && (
+              <div
+                role="alert"
+                className="mt-4 rounded-[14px] border border-[var(--danger)]/30 bg-[var(--surface)] p-4 text-[13.5px] text-[var(--danger)]"
+              >
+                <span className="font-bold">Rejection reason: </span>
+                {property.rejectionReason}
+              </div>
+            )}
+
+            {property.verification === "Additional Information Required" &&
+              property.reviewerNotes && (
+                <div className="mt-4 rounded-[14px] border border-[var(--line-strong)] bg-[var(--surface)] p-4 text-[13.5px] text-[var(--ink)]">
+                  <span className="font-bold">Admin request: </span>
+                  {property.reviewerNotes}
+                </div>
+              )}
+          </section>
+
+          {(property.verification === "Unverified" ||
+            property.verification === "Additional Information Required" ||
+            property.verification === "Rejected") && (
+            <section className="space-y-6">
+              <PropertyVerificationStep
+                documentName={docName}
+                onDocumentNameChange={setDocName}
+                uploadedDoc={uploadedDoc}
+                onUploadedDocChange={setUploadedDoc}
+              />
+
+              <div>
+                <label htmlFor="verif-notes" className={labelClass}>
+                  Notes for reviewer (optional)
+                </label>
+                <textarea
+                  id="verif-notes"
+                  rows={3}
+                  value={verificationNotes}
+                  onChange={(e) => setVerificationNotes(e.target.value)}
+                  placeholder="Share any context or updates you made for the verification team."
+                  className={`${inputClass} mt-2 h-auto py-3`}
+                />
+              </div>
+
+              {verifError && (
+                <p role="alert" className="text-[13.5px] font-medium text-[var(--danger)]">
+                  {verifError}
+                </p>
+              )}
+
+              {verifSuccess && (
+                <p className="text-[13.5px] font-medium text-[var(--forest-deep)]">
+                  {verifSuccess}
+                </p>
+              )}
+
+              <button
+                type="button"
+                disabled={submittingVerif}
+                onClick={async () => {
+                  if (submittingVerif) return;
+                  setVerifError(null);
+                  setVerifSuccess(null);
+                  setSubmittingVerif(true);
+                  const res = await submitPropertyVerification(property.id, {
+                    documentName: docName,
+                    uploadedDoc,
+                    notes: verificationNotes,
+                  });
+                  setSubmittingVerif(false);
+                  if (!res.ok) {
+                    setVerifError(res.error ?? "Unable to submit property for verification.");
+                    return;
+                  }
+                  setVerificationNotes("");
+                  setVerifSuccess("Property submitted for Admin verification.");
+                }}
+                className="inline-flex h-[52px] items-center gap-2.5 rounded-full bg-[var(--btn-bg)] px-7 text-[15.5px] font-semibold text-[var(--btn-fg)] shadow-[0_14px_26px_-16px_rgba(18,38,28,0.85)] transition duration-300 hover:scale-[1.02] disabled:opacity-70"
+              >
+                {submittingVerif ? (
+                  <Loader2 size={16} strokeWidth={2.2} className="animate-spin" />
+                ) : (
+                  <Check size={16} strokeWidth={2.4} />
+                )}
+                {submittingVerif
+                  ? "Submitting…"
+                  : property.verification === "Unverified"
+                    ? "Submit for verification"
+                    : "Resubmit for verification"}
+              </button>
+            </section>
+          )}
+
+          {property.verificationHistory && property.verificationHistory.length > 0 && (
+            <section className="border-t border-[var(--line)] pt-8">
+              <h2 className="text-[11.5px] font-semibold uppercase tracking-[0.16em] text-[var(--forest-deep)]">
+                Verification history
+              </h2>
+              <ol className="mt-5">
+                {property.verificationHistory.map((entry) => (
+                  <li
+                    key={entry.id}
+                    className="relative border-l border-[var(--line)] pb-6 pl-6 last:pb-0"
+                  >
+                    <span
+                      className="absolute -left-[5px] top-1.5 h-[9px] w-[9px] rounded-full bg-[var(--forest-deep)]"
+                      aria-hidden="true"
+                    />
+                    <p className="text-[12px] text-[var(--muted-2)]">{entry.date}</p>
+                    <p className="mt-1 text-[14.5px] font-bold text-[var(--ink)]">{entry.event}</p>
+                    <p className="mt-1 text-[13.5px] leading-[1.55] text-[var(--muted)]">
+                      {entry.note}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            </section>
           )}
         </div>
       )}

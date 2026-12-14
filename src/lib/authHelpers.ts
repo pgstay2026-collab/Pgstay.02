@@ -1,4 +1,60 @@
-import { supabase } from "./supabase";
+import { setAuthPersistence, supabase } from "./supabase";
+
+export type OAuthRoleIntent = "student" | "owner";
+
+export interface GoogleSignInOutcome {
+  ok: boolean;
+  error?: string;
+}
+
+export async function signInWithGoogle(params: {
+  role: OAuthRoleIntent;
+  rememberMe?: boolean;
+}): Promise<GoogleSignInOutcome> {
+  if (typeof window === "undefined") {
+    return { ok: false, error: "Google sign-in is only available in the browser." };
+  }
+
+  if (typeof params.rememberMe === "boolean") {
+    setAuthPersistence(params.rememberMe);
+  }
+
+  const { data: intentData, error: intentError } = await supabase.rpc(
+    "create_oauth_registration_intent",
+    { p_intended_role: params.role }
+  );
+
+  const intentToken = (intentData as { intent_token?: string } | null)?.intent_token;
+
+  if (intentError || !intentToken) {
+    return {
+      ok: false,
+      error: "Unable to initialize Google sign-in. Please try again.",
+    };
+  }
+
+  const redirectTo = `${window.location.origin}/auth/callback?intent=${encodeURIComponent(intentToken)}`;
+
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo,
+    },
+  });
+
+  if (error) {
+    const msg = error.message.toLowerCase();
+    if (msg.includes("provider") && msg.includes("not enabled")) {
+      return {
+        ok: false,
+        error: "Google sign-in is not enabled yet. Please contact support or use email.",
+      };
+    }
+    return { ok: false, error: error.message || "Unable to start Google sign-in right now." };
+  }
+
+  return { ok: true };
+}
 
 export interface SignUpOutcome {
   ok: boolean;

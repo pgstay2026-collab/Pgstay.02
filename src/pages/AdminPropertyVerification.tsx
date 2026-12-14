@@ -13,7 +13,13 @@ export default function AdminPropertyVerification() {
   const rows = useMemo(() => {
     const term = query.trim().toLowerCase();
     return properties.filter((property) => {
-      if (onlyPending && property.verification !== "Pending Review") return false;
+      if (
+        onlyPending &&
+        property.verification !== "Pending Review" &&
+        property.verification !== "Additional Information Required"
+      ) {
+        return false;
+      }
       if (!term) return true;
       return [property.name, property.ownerName, property.locality, property.category].some(
         (value) => value.toLowerCase().includes(term)

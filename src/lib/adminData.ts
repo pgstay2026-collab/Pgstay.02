@@ -1,4 +1,9 @@
-export type VerificationStatus = "Verified" | "Pending Review" | "Rejected";
+export type VerificationStatus =
+  | "Unverified"
+  | "Verified"
+  | "Pending Review"
+  | "Additional Information Required"
+  | "Rejected";
 export type PublicationStatus = "Published" | "Unpublished";
 export type AccountStatus = "Active" | "Suspended";
 export type EnquiryStatus = "New" | "Responded" | "Closed";
@@ -9,6 +14,7 @@ export interface AdminDocument {
   kind: string;
   size: string;
   uploadedOn: string;
+  storagePath?: string;
 }
 
 export interface AdminHistoryEntry {
@@ -31,6 +37,9 @@ export interface AdminOwner {
   account: AccountStatus;
   documents: AdminDocument[];
   history: AdminHistoryEntry[];
+  latestSubmissionId?: string;
+  submissionStatus?: string;
+  rejectionReason?: string | null;
 }
 
 export interface AdminProperty {
@@ -52,6 +61,9 @@ export interface AdminProperty {
   amenities: string[];
   documents: AdminDocument[];
   history: AdminHistoryEntry[];
+  latestSubmissionId?: string;
+  submissionStatus?: string;
+  rejectionReason?: string | null;
 }
 
 export interface AdminStudent {
@@ -67,6 +79,7 @@ export interface AdminStudent {
 
 export interface AdminEnquiry {
   id: string;
+  studentId?: string;
   studentName: string;
   propertyName: string;
   ownerName: string;

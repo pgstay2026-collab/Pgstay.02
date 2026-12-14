@@ -1,10 +1,9 @@
 import { ArrowRight, Clock3 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAdmin } from "../components/admin/adminContext";
-import { ADMIN_ACTIVITY } from "../lib/adminData";
 
 export default function AdminOverview() {
-  const { students, owners, properties, enquiries } = useAdmin();
+  const { students, owners, properties, enquiries, recentActivity } = useAdmin();
 
   const published = properties.filter((property) => property.publication === "Published").length;
   const pendingOwners = owners.filter((owner) => owner.verification === "Pending Review");
@@ -130,25 +129,34 @@ export default function AdminOverview() {
             </span>
           </div>
 
-          <ol className="mt-6">
-            {ADMIN_ACTIVITY.map((item) => (
-              <li key={item.id} className="relative border-l border-[var(--line)] pb-6 pl-6 last:pb-0">
-                <span
-                  className={`absolute -left-[5px] top-1.5 h-[9px] w-[9px] rounded-full ${
-                    item.kind === "decision"
-                      ? "bg-[var(--forest-deep)]"
-                      : "bg-[var(--line-strong)]"
-                  }`}
-                  aria-hidden="true"
-                />
-                <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[var(--muted-2)]">
-                  {item.time}
-                </p>
-                <p className="mt-1.5 text-[14.5px] font-bold text-[var(--ink)]">{item.title}</p>
-                <p className="mt-1 text-[14px] leading-[1.55] text-[var(--muted)]">{item.detail}</p>
-              </li>
-            ))}
-          </ol>
+          {recentActivity.length > 0 ? (
+            <ol className="mt-6">
+              {recentActivity.map((item) => (
+                <li key={item.id} className="relative border-l border-[var(--line)] pb-6 pl-6 last:pb-0">
+                  <span
+                    className={`absolute -left-[5px] top-1.5 h-[9px] w-[9px] rounded-full ${
+                      item.kind === "decision"
+                        ? "bg-[var(--forest-deep)]"
+                        : "bg-[var(--line-strong)]"
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-[var(--muted-2)]">
+                    {item.time}
+                  </p>
+                  <p className="mt-1.5 text-[14.5px] font-bold text-[var(--ink)]">{item.title}</p>
+                  <p className="mt-1 text-[14px] leading-[1.55] text-[var(--muted)]">{item.detail}</p>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <div className="mt-6 rounded-[20px] border border-dashed border-[var(--line-strong)] px-8 py-12 text-center">
+              <p className="text-[15.5px] font-bold text-[var(--ink)]">No recent activity yet.</p>
+              <p className="mx-auto mt-2 max-w-[380px] text-[14px] text-[var(--muted)]">
+                Verification updates and student enquiries will appear here.
+              </p>
+            </div>
+          )}
         </section>
       </div>
     </div>

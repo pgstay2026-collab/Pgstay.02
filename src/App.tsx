@@ -22,6 +22,7 @@ const AdminPropertyReview = lazy(() => import("./pages/AdminPropertyReview"));
 const AdminPropertyVerification = lazy(() => import("./pages/AdminPropertyVerification"));
 const AdminSettings = lazy(() => import("./pages/AdminSettings"));
 const AdminStudents = lazy(() => import("./pages/AdminStudents"));
+const AuthCallback = lazy(() => import("./pages/AuthCallback"));
 const ComingSoon = lazy(() => import("./pages/ComingSoon"));
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
 const Login = lazy(() => import("./pages/Login"));
@@ -67,6 +68,7 @@ export default function App() {
             <Routes>
         <Route path="/" element={<Landing isDark={isDark} onToggleTheme={toggleTheme} />} />
         <Route path="/login" element={<Login />} />
+        <Route path="/auth/callback" element={<AuthCallback />} />
         <Route path="/register" element={<Register />} />
         <Route path="/verify-email" element={<VerifyEmail />} />
         <Route

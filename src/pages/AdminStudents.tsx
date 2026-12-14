@@ -1,17 +1,14 @@
 import { Fragment, useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { useAdmin } from "../components/admin/adminContext";
-import ConfirmDialog from "../components/admin/ConfirmDialog";
 import StatusBadge from "../components/admin/StatusBadge";
 import { Table, Td, ThCell, Tr } from "../components/admin/Table";
-import type { AccountStatus } from "../lib/adminData";
 
 export default function AdminStudents() {
-  const { students, enquiries, setStudentAccount } = useAdmin();
+  const { students, enquiries } = useAdmin();
 
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [confirm, setConfirm] = useState<{ id: string; next: AccountStatus } | null>(null);
 
   const rows = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -55,11 +52,9 @@ export default function AdminStudents() {
         {rows.length > 0 ? (
           <Table headers={["Student", "Student ID", "College", "Registered", "Enquiries", "Status", ""]}>
             {rows.map((student) => {
-              const activity = enquiries.filter(
-                (enquiry) => enquiry.studentName === student.name
+              const activity = enquiries.filter((enquiry) =>
+                enquiry.studentId ? enquiry.studentId === student.id : false
               );
-              const next: AccountStatus =
-                student.account === "Active" ? "Suspended" : "Active";
 
               return (
                 <Fragment key={student.id}>
@@ -88,13 +83,12 @@ export default function AdminStudents() {
                         >
                           {expanded === student.id ? "Hide" : "View"}
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirm({ id: student.id, next })}
-                          className="text-[14px] font-semibold text-[var(--muted-2)] transition-colors hover:text-[var(--danger)]"
+                        <span
+                          title="Account suspension requires a dedicated backend admin moderation RPC."
+                          className="text-[13px] text-[var(--muted-2)]"
                         >
-                          {next === "Suspended" ? "Suspend" : "Reactivate"}
-                        </button>
+                          Suspension unavailable
+                        </span>
                       </div>
                     </Td>
                   </Tr>
@@ -149,25 +143,6 @@ export default function AdminStudents() {
           </div>
         )}
       </div>
-
-      <ConfirmDialog
-        open={confirm !== null}
-        title={
-          confirm?.next === "Suspended" ? "Suspend this account?" : "Reactivate this account?"
-        }
-        body={
-          confirm?.next === "Suspended"
-            ? "The student will no longer be able to sign in or send enquiries."
-            : "The student will regain access to the platform immediately."
-        }
-        cta={confirm?.next === "Suspended" ? "Suspend account" : "Reactivate account"}
-        tone={confirm?.next === "Suspended" ? "danger" : "default"}
-        onClose={() => setConfirm(null)}
-        onConfirm={() => {
-          if (!confirm) return;
-          setStudentAccount(confirm.id, confirm.next);
-        }}
-      />
     </div>
   );
 }

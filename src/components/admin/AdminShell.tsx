@@ -15,6 +15,7 @@ import { NavLink, Outlet } from "react-router-dom";
 import Logo from "../Logo";
 import ThemeToggle from "../ThemeToggle";
 import { useTheme } from "../../lib/useTheme";
+import { useAuth } from "../auth/authContext";
 import { useAdmin } from "./adminContext";
 
 interface NavItem {
@@ -34,8 +35,22 @@ const NAV: NavItem[] = [
   { label: "Settings", to: "/admin/settings", Icon: Settings },
 ];
 
+function getInitials(name: string): string {
+  const parts = name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return "AD";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const { logout } = useAdmin();
+  const { profile } = useAuth();
+  const adminName = profile?.full_name?.trim() || "Platform Admin";
+  const adminEmail = profile?.email?.trim() || "—";
+  const initials = getInitials(adminName);
 
   return (
     <div className="flex h-full flex-col">
@@ -81,12 +96,12 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       <div className="border-t border-[rgba(242,241,234,0.14)] px-5 py-5">
         <div className="flex items-center gap-3">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[rgba(242,241,234,0.14)] text-[13px] font-extrabold text-[#f2f1ea]">
-            AD
+            {initials}
           </span>
           <div className="min-w-0">
-            <p className="truncate text-[14px] font-bold text-[#f2f1ea]">Administrator</p>
+            <p className="truncate text-[14px] font-bold text-[#f2f1ea]">{adminName}</p>
             <p className="truncate text-[12px] text-[rgba(242,241,234,0.55)]">
-              ops@pgstay.com
+              {adminEmail}
             </p>
           </div>
         </div>
@@ -107,6 +122,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 export default function AdminShell() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { theme, toggleTheme } = useTheme();
+  const { loading, error, actionError, clearActionError, refreshAdminData } = useAdmin();
   const isDark = theme === "dark";
 
   useEffect(() => {
@@ -171,7 +187,40 @@ export default function AdminShell() {
           <ThemeToggle isDark={isDark} onToggle={toggleTheme} />
         </div>
         <main className="px-[clamp(20px,3.4vw,40px)] py-[clamp(24px,2.6vw,40px)]">
-          <Outlet />
+          {actionError && (
+            <div
+              role="alert"
+              className="mx-auto mb-6 flex max-w-[1320px] items-center justify-between gap-4 rounded-[14px] border border-[var(--danger)]/30 bg-[var(--surface-raised)] px-5 py-3.5 text-[14px] font-medium text-[var(--danger)]"
+            >
+              <span>{actionError}</span>
+              <button
+                type="button"
+                onClick={clearActionError}
+                className="text-[13px] font-semibold underline underline-offset-4"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
+          {loading ? (
+            <div className="mx-auto max-w-[1320px] py-20 text-center text-[15px] font-medium text-[var(--muted)]">
+              Loading admin workspace…
+            </div>
+          ) : error ? (
+            <div className="mx-auto max-w-[720px] rounded-[20px] border border-[var(--line)] bg-[var(--surface-raised)] p-8 text-center">
+              <p className="text-[16px] font-bold text-[var(--danger)]">{error}</p>
+              <button
+                type="button"
+                onClick={() => void refreshAdminData()}
+                className="mt-5 inline-flex h-[44px] items-center rounded-full bg-[var(--btn-bg)] px-6 text-[14px] font-semibold text-[var(--btn-fg)]"
+              >
+                Retry
+              </button>
+            </div>
+          ) : (
+            <Outlet />
+          )}
         </main>
       </div>
     </div>

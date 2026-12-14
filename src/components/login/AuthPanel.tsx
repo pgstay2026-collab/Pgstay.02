@@ -4,7 +4,9 @@ import { Link, useNavigate } from "react-router-dom";
 import AccountTypeSelector, { RememberMe } from "./AccountTypeSelector";
 import type { AccountType } from "./AccountTypeSelector";
 import { AuthField, PasswordField } from "../auth/AuthField";
+import GoogleAuthButton from "../auth/GoogleAuthButton";
 import { homeRouteForRole, useAuth, type UserRole } from "../auth/authContext";
+import { signInWithGoogle } from "../../lib/authHelpers";
 import { getAuthPersistence, setAuthPersistence, supabase } from "../../lib/supabase";
 
 interface Copy {
@@ -51,6 +53,7 @@ export default function AuthPanel() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
+  const [oauthLoading, setOauthLoading] = useState(false);
 
   const copy = COPY[accountType];
 
@@ -125,6 +128,20 @@ export default function AuthPanel() {
     setStatus("success");
     const role = (loadedProfile.role as UserRole) || accountType;
     navigate(homeRouteForRole(role), { replace: true });
+  };
+
+  const handleGoogleSignIn = async () => {
+    if (oauthLoading || status !== "idle") return;
+    setSubmitError(null);
+    setUnverifiedEmail(null);
+    clearAuthError();
+    setOauthLoading(true);
+
+    const result = await signInWithGoogle({ role: accountType, rememberMe });
+    if (!result.ok) {
+      setOauthLoading(false);
+      setSubmitError(result.error ?? "Unable to sign in with Google.");
+    }
   };
 
   const buttonLabel =
@@ -216,7 +233,7 @@ export default function AuthPanel() {
         {/* Submit */}
         <button
           type="submit"
-          disabled={status !== "idle"}
+          disabled={status !== "idle" || oauthLoading}
           className="mt-8 inline-flex h-[56px] w-full items-center justify-center gap-2.5 rounded-full bg-[var(--btn-bg)] px-8 text-[17px] font-semibold text-[var(--btn-fg)] shadow-[0_18px_34px_-18px_rgba(18,38,28,0.85)] transition duration-300 hover:scale-[1.02] hover:shadow-[0_24px_40px_-18px_rgba(18,38,28,0.8)] active:scale-[0.99] disabled:cursor-default disabled:opacity-90 disabled:hover:scale-100"
         >
           {status === "loading" && <Loader2 size={18} strokeWidth={2.2} className="animate-spin" />}
@@ -224,6 +241,17 @@ export default function AuthPanel() {
           {buttonLabel}
           {status === "idle" && <ArrowRight size={18} strokeWidth={2.2} />}
         </button>
+
+        <GoogleAuthButton
+          label={
+            accountType === "owner"
+              ? "Continue with Google as Owner"
+              : "Continue with Google"
+          }
+          loading={oauthLoading}
+          disabled={status !== "idle"}
+          onClick={() => void handleGoogleSignIn()}
+        />
       </form>
 
       {/* Account creation */}

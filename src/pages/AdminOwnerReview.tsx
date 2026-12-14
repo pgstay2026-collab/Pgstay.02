@@ -8,8 +8,19 @@ import type { ReviewDecision } from "../components/admin/adminContext";
 
 export default function AdminOwnerReview() {
   const { id } = useParams();
-  const { owners, properties, decideOwner } = useAdmin();
+  const {
+    owners,
+    properties,
+    decideOwner,
+    actionError,
+    clearActionError,
+    getVerificationDocumentUrl,
+  } = useAdmin();
   const [decision, setDecision] = useState<ReviewDecision | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [dialogError, setDialogError] = useState<string | null>(null);
+  const [docError, setDocError] = useState<string | null>(null);
+  const [openingDocId, setOpeningDocId] = useState<string | null>(null);
 
   const owner = owners.find((item) => item.id === id);
 
@@ -30,12 +41,39 @@ export default function AdminOwnerReview() {
   }
 
   const owned = properties.filter((property) => property.ownerId === owner.id);
-  const pending = owner.verification === "Pending Review";
+  const pending =
+    Boolean(owner.latestSubmissionId) &&
+    (owner.submissionStatus === "Pending Review" ||
+      owner.submissionStatus === "Additional Information Required");
 
-  const confirm = (reason: string) => {
-    if (!decision) return;
-    decideOwner(owner.id, decision, reason);
-    setDecision(null);
+  const confirm = async (reason: string) => {
+    if (!decision || submitting) return;
+    setDialogError(null);
+    clearActionError();
+    setSubmitting(true);
+    const ok = await decideOwner(owner.id, decision, reason);
+    setSubmitting(false);
+    if (ok) {
+      setDecision(null);
+    } else {
+      setDialogError(actionError || "Unable to save owner verification decision.");
+    }
+  };
+
+  const handlePreviewDocument = async (docId: string, storagePath?: string) => {
+    if (!storagePath) {
+      setDocError("No uploaded file is attached to this record.");
+      return;
+    }
+    setDocError(null);
+    setOpeningDocId(docId);
+    const res = await getVerificationDocumentUrl(storagePath);
+    setOpeningDocId(null);
+    if (!res.ok || !res.url) {
+      setDocError(res.error || "Unable to open verification document.");
+      return;
+    }
+    window.open(res.url, "_blank", "noopener,noreferrer");
   };
 
   const details = [
@@ -73,6 +111,11 @@ export default function AdminOwnerReview() {
           <p className="mt-3 text-[15px] text-[var(--muted)]">
             {owner.name} &middot; registered {owner.registeredOn}
           </p>
+          {owner.verification === "Rejected" && owner.rejectionReason && (
+            <p className="mt-2 text-[13.5px] font-medium text-[var(--danger)]">
+              Rejection reason: {owner.rejectionReason}
+            </p>
+          )}
         </div>
 
         {pending && (
@@ -136,6 +179,11 @@ export default function AdminOwnerReview() {
                 Call owner
               </a>
             </div>
+            {docError && (
+              <p role="alert" className="mt-3 text-[13.5px] font-medium text-[var(--danger)]">
+                {docError}
+              </p>
+            )}
           </section>
 
           {/* Documents */}
@@ -163,18 +211,29 @@ export default function AdminOwnerReview() {
                         </p>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      className="text-[13.5px] font-semibold text-[var(--forest-deep)] transition-colors hover:text-[var(--forest)]"
-                    >
-                      Preview
-                    </button>
+                    {document.storagePath ? (
+                      <button
+                        type="button"
+                        disabled={openingDocId === document.id}
+                        onClick={() => void handlePreviewDocument(document.id, document.storagePath)}
+                        className="text-[13.5px] font-semibold text-[var(--forest-deep)] transition-colors hover:text-[var(--forest)] disabled:opacity-60"
+                      >
+                        {openingDocId === document.id ? "Opening…" : "Preview"}
+                      </button>
+                    ) : (
+                      <span className="text-[13px] text-[var(--muted-2)]">No file</span>
+                    )}
                   </li>
                 ))}
               </ul>
             ) : (
               <p className="mt-4 text-[14.5px] text-[var(--muted)]">
                 No documents were submitted with this registration.
+              </p>
+            )}
+            {docError && (
+              <p role="alert" className="mt-3 text-[13.5px] font-medium text-[var(--danger)]">
+                {docError}
               </p>
             )}
           </section>
@@ -218,6 +277,11 @@ export default function AdminOwnerReview() {
                 No properties submitted by this owner yet.
               </p>
             )}
+            {docError && (
+              <p role="alert" className="mt-3 text-[13.5px] font-medium text-[var(--danger)]">
+                {docError}
+              </p>
+            )}
           </section>
         </div>
 
@@ -246,7 +310,17 @@ export default function AdminOwnerReview() {
         open={decision !== null}
         subject={`${owner.businessName} · ${owner.name}`}
         decision={decision ?? "Approved"}
-        onClose={() => setDecision(null)}
+        submitting={submitting}
+        error={dialogError ?? (decision !== null ? actionError : null)}
+        onClearError={() => {
+          setDialogError(null);
+          clearActionError();
+        }}
+        onClose={() => {
+          setDialogError(null);
+          clearActionError();
+          setDecision(null);
+        }}
         onConfirm={confirm}
       />
     </div>

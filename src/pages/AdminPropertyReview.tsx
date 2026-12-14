@@ -8,8 +8,19 @@ import type { ReviewDecision } from "../components/admin/adminContext";
 
 export default function AdminPropertyReview() {
   const { id } = useParams();
-  const { properties, owners, decideProperty } = useAdmin();
+  const {
+    properties,
+    owners,
+    decideProperty,
+    actionError,
+    clearActionError,
+    getVerificationDocumentUrl,
+  } = useAdmin();
   const [decision, setDecision] = useState<ReviewDecision | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [dialogError, setDialogError] = useState<string | null>(null);
+  const [docError, setDocError] = useState<string | null>(null);
+  const [openingDocId, setOpeningDocId] = useState<string | null>(null);
 
   const property = properties.find((item) => item.id === id);
   const owner = owners.find((item) => item.id === property?.ownerId);
@@ -30,12 +41,39 @@ export default function AdminPropertyReview() {
     );
   }
 
-  const pending = property.verification === "Pending Review";
+  const pending =
+    Boolean(property.latestSubmissionId) &&
+    (property.submissionStatus === "Pending Review" ||
+      property.submissionStatus === "Additional Information Required");
 
-  const confirm = (reason: string) => {
-    if (!decision) return;
-    decideProperty(property.id, decision, reason);
-    setDecision(null);
+  const confirm = async (reason: string) => {
+    if (!decision || submitting) return;
+    setDialogError(null);
+    clearActionError();
+    setSubmitting(true);
+    const ok = await decideProperty(property.id, decision, reason);
+    setSubmitting(false);
+    if (ok) {
+      setDecision(null);
+    } else {
+      setDialogError(actionError || "Unable to save property verification decision.");
+    }
+  };
+
+  const handlePreviewDocument = async (docId: string, storagePath?: string) => {
+    if (!storagePath) {
+      setDocError("No uploaded file is attached to this record.");
+      return;
+    }
+    setDocError(null);
+    setOpeningDocId(docId);
+    const res = await getVerificationDocumentUrl(storagePath);
+    setOpeningDocId(null);
+    if (!res.ok || !res.url) {
+      setDocError(res.error || "Unable to open verification document.");
+      return;
+    }
+    window.open(res.url, "_blank", "noopener,noreferrer");
   };
 
   return (
@@ -65,6 +103,11 @@ export default function AdminPropertyReview() {
             {property.ownerName} &middot; {property.locality}, {property.city} &middot;{" "}
             {property.category}
           </p>
+          {property.verification === "Rejected" && property.rejectionReason && (
+            <p className="mt-2 text-[13.5px] font-medium text-[var(--danger)]">
+              Rejection reason: {property.rejectionReason}
+            </p>
+          )}
         </div>
 
         {pending && (
@@ -122,6 +165,11 @@ export default function AdminPropertyReview() {
                 </div>
               ))}
             </dl>
+            {docError && (
+              <p role="alert" className="mt-3 text-[13.5px] font-medium text-[var(--danger)]">
+                {docError}
+              </p>
+            )}
           </section>
 
           {/* Amenities */}
@@ -139,6 +187,11 @@ export default function AdminPropertyReview() {
                 </li>
               ))}
             </ul>
+            {docError && (
+              <p role="alert" className="mt-3 text-[13.5px] font-medium text-[var(--danger)]">
+                {docError}
+              </p>
+            )}
           </section>
 
           {/* Room inventory */}
@@ -170,6 +223,11 @@ export default function AdminPropertyReview() {
                 </div>
               </div>
             </div>
+            {docError && (
+              <p role="alert" className="mt-3 text-[13.5px] font-medium text-[var(--danger)]">
+                {docError}
+              </p>
+            )}
           </section>
 
           {/* Documents */}
@@ -197,18 +255,29 @@ export default function AdminPropertyReview() {
                         </p>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      className="text-[13.5px] font-semibold text-[var(--forest-deep)] transition-colors hover:text-[var(--forest)]"
-                    >
-                      Preview
-                    </button>
+                    {document.storagePath ? (
+                      <button
+                        type="button"
+                        disabled={openingDocId === document.id}
+                        onClick={() => void handlePreviewDocument(document.id, document.storagePath)}
+                        className="text-[13.5px] font-semibold text-[var(--forest-deep)] transition-colors hover:text-[var(--forest)] disabled:opacity-60"
+                      >
+                        {openingDocId === document.id ? "Opening…" : "Preview"}
+                      </button>
+                    ) : (
+                      <span className="text-[13px] text-[var(--muted-2)]">No file</span>
+                    )}
                   </li>
                 ))}
               </ul>
             ) : (
               <p className="mt-4 text-[14.5px] text-[var(--muted)]">
                 No documentation was submitted with this property.
+              </p>
+            )}
+            {docError && (
+              <p role="alert" className="mt-3 text-[13.5px] font-medium text-[var(--danger)]">
+                {docError}
               </p>
             )}
           </section>
@@ -248,7 +317,12 @@ export default function AdminPropertyReview() {
                   </a>
                 </div>
               </div>
-            </section>
+              {docError && (
+              <p role="alert" className="mt-3 text-[13.5px] font-medium text-[var(--danger)]">
+                {docError}
+              </p>
+            )}
+          </section>
           )}
 
           {/* History */}
@@ -272,6 +346,11 @@ export default function AdminPropertyReview() {
                 </li>
               ))}
             </ol>
+            {docError && (
+              <p role="alert" className="mt-3 text-[13.5px] font-medium text-[var(--danger)]">
+                {docError}
+              </p>
+            )}
           </section>
         </div>
       </div>
@@ -280,7 +359,17 @@ export default function AdminPropertyReview() {
         open={decision !== null}
         subject={`${property.name} · ${property.ownerName}`}
         decision={decision ?? "Approved"}
-        onClose={() => setDecision(null)}
+        submitting={submitting}
+        error={dialogError ?? (decision !== null ? actionError : null)}
+        onClearError={() => {
+          setDialogError(null);
+          clearActionError();
+        }}
+        onClose={() => {
+          setDialogError(null);
+          clearActionError();
+          setDecision(null);
+        }}
         onConfirm={confirm}
       />
     </div>

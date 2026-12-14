@@ -1,4 +1,4 @@
-﻿export type Json =
+export type Json =
   | string
   | number
   | boolean
@@ -2501,6 +2501,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      assign_oauth_initial_role: {
+        Args: { p_intent_token: string }
+        Returns: Json
+      }
       auth_role: { Args: Record<PropertyKey, never>; Returns: string }
       cancel_admission_proposal: {
         Args: { p_proposal_id: string }
@@ -2512,6 +2516,10 @@ export type Database = {
       }
       complete_or_cancel_admission: {
         Args: { p_action: string; p_admission_id: string; p_reason?: string }
+        Returns: Json
+      }
+      create_oauth_registration_intent: {
+        Args: { p_intended_role: string }
         Returns: Json
       }
       create_admission_proposal: {

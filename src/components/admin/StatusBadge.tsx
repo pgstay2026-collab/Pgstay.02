@@ -16,6 +16,8 @@ import type {
 const VERIFICATION_TONE: Record<VerificationStatus, string> = {
   Verified: "bg-[var(--forest-deep)] text-[var(--btn-fg)]",
   "Pending Review": "bg-[var(--badge)] text-[var(--badge-text)]",
+  "Additional Information Required": "bg-[var(--badge)] text-[var(--forest-deep)]",
+  Unverified: "bg-[var(--line)] text-[var(--muted-2)]",
   Rejected: "bg-[var(--line)] text-[var(--muted-2)]",
 };
 

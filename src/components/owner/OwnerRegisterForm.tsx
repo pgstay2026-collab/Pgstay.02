@@ -2,9 +2,10 @@ import { useState } from "react";
 import { ArrowRight, Check, Loader2, Mail, User } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { AuthField, PasswordField } from "../auth/AuthField";
+import GoogleAuthButton from "../auth/GoogleAuthButton";
 import PasswordStrength from "../auth/PasswordStrength";
 import TermsAcceptance from "../auth/TermsAcceptance";
-import { signUpAccount } from "../../lib/authHelpers";
+import { signInWithGoogle, signUpAccount } from "../../lib/authHelpers";
 import { writeOwnerProfilePatch } from "../../lib/storage";
 
 interface Errors {
@@ -30,6 +31,7 @@ export default function OwnerRegisterForm() {
   const [errors, setErrors] = useState<Errors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
+  const [oauthLoading, setOauthLoading] = useState(false);
 
   const validateName = (value: string) =>
     value.trim().length < 2 ? "Enter the owner's full name." : undefined;
@@ -84,6 +86,17 @@ export default function OwnerRegisterForm() {
     navigate(result.needsOtpVerification ? "/verify-email" : "/owner/onboarding", {
       state: { email: trimmedEmail, role: "owner" },
     });
+  };
+
+  const handleGoogleOwnerSignUp = async () => {
+    if (oauthLoading || status !== "idle") return;
+    setSubmitError(null);
+    setOauthLoading(true);
+    const result = await signInWithGoogle({ role: "owner" });
+    if (!result.ok) {
+      setOauthLoading(false);
+      setSubmitError(result.error ?? "Unable to sign up with Google.");
+    }
   };
 
   const buttonLabel =
@@ -189,7 +202,7 @@ export default function OwnerRegisterForm() {
 
         <button
           type="submit"
-          disabled={status !== "idle"}
+          disabled={status !== "idle" || oauthLoading}
           className="mt-8 inline-flex h-[56px] w-full items-center justify-center gap-2.5 rounded-full bg-[var(--btn-bg)] px-8 text-[17px] font-semibold text-[var(--btn-fg)] shadow-[0_18px_34px_-18px_rgba(18,38,28,0.85)] transition duration-300 hover:scale-[1.02] hover:shadow-[0_24px_40px_-18px_rgba(18,38,28,0.8)] active:scale-[0.99] disabled:cursor-default disabled:opacity-90 disabled:hover:scale-100"
         >
           {status === "loading" && <Loader2 size={18} strokeWidth={2.2} className="animate-spin" />}
@@ -197,6 +210,13 @@ export default function OwnerRegisterForm() {
           {buttonLabel}
           {status === "idle" && <ArrowRight size={18} strokeWidth={2.2} />}
         </button>
+
+        <GoogleAuthButton
+          label="Continue with Google as Owner"
+          loading={oauthLoading}
+          disabled={status !== "idle"}
+          onClick={() => void handleGoogleOwnerSignUp()}
+        />
       </form>
 
       <p className="mt-7 text-center text-[14px] text-[var(--muted-2)]">

@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 import type {
   AccountStatus,
+  ActivityItem,
   AdminEnquiry,
   AdminOwner,
   AdminProperty,
@@ -16,11 +17,20 @@ export interface AdminContextValue {
   properties: AdminProperty[];
   students: AdminStudent[];
   enquiries: AdminEnquiry[];
-  decideOwner: (id: string, decision: ReviewDecision, reason?: string) => void;
-  decideProperty: (id: string, decision: ReviewDecision, reason?: string) => void;
-  setOwnerAccount: (id: string, status: AccountStatus) => void;
-  setStudentAccount: (id: string, status: AccountStatus) => void;
-  setPublication: (id: string, status: PublicationStatus) => void;
+  recentActivity: ActivityItem[];
+  loading: boolean;
+  error: string | null;
+  actionError: string | null;
+  clearActionError: () => void;
+  refreshAdminData: () => Promise<void>;
+  decideOwner: (id: string, decision: ReviewDecision, reason?: string) => Promise<boolean>;
+  decideProperty: (id: string, decision: ReviewDecision, reason?: string) => Promise<boolean>;
+  setOwnerAccount: (id: string, status: AccountStatus) => Promise<boolean>;
+  setStudentAccount: (id: string, status: AccountStatus) => Promise<boolean>;
+  setPublication: (id: string, status: PublicationStatus) => Promise<boolean>;
+  getVerificationDocumentUrl: (
+    storagePath: string
+  ) => Promise<{ ok: boolean; url?: string; error?: string }>;
   logout: () => void;
 }
 

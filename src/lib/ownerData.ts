@@ -35,6 +35,13 @@ export interface Room {
   beds: Bed[];
 }
 
+export interface OwnerVerificationHistoryEntry {
+  id: string;
+  date: string;
+  event: string;
+  note: string;
+}
+
 export interface OwnerProperty {
   id: string;
   name: string;
@@ -47,6 +54,12 @@ export interface OwnerProperty {
   category: PropertyCategory;
   verification: VerificationStatus;
   publication: PublicationStatus;
+  rawPublicationStatus?: "Draft" | "Published" | "Unpublished" | "Archived";
+  latestSubmissionId?: string;
+  latestSubmissionStatus?: string;
+  rejectionReason?: string | null;
+  reviewerNotes?: string | null;
+  verificationHistory?: OwnerVerificationHistoryEntry[];
   image: string;
   gallery: string[];
   about: string;

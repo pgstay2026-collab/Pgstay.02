@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Check, Loader2 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import AuthSplitLayout from "../components/auth/AuthSplitLayout";
@@ -17,7 +17,14 @@ export default function ResetPassword() {
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [confirmVisible, setConfirmVisible] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [recoveryError, setRecoveryError] = useState<string | null>(null);
   const [status, setStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const exchangePromiseRef = useRef<Promise<string | null> | null>(null);
+
+  const code = useMemo(
+    () => new URLSearchParams(location.search).get("code"),
+    [location.search]
+  );
 
   const linkError = useMemo(() => {
     const searchParams = new URLSearchParams(location.search);
@@ -27,17 +34,55 @@ export default function ResetPassword() {
       hashParams.get("error_description") ||
       searchParams.get("error") ||
       hashParams.get("error");
-    if (!err) return null;
-    const lower = err.toLowerCase();
-    if (lower.includes("expired") || lower.includes("invalid")) {
-      return "This password reset link is invalid, expired, or has already been used.";
+    if (err) {
+      const lower = err.toLowerCase();
+      if (lower.includes("expired") || lower.includes("invalid")) {
+        return "This password reset link is invalid, expired, or has already been used.";
+      }
+      return err;
     }
-    return err;
+    if (!searchParams.get("code") && hashParams.get("access_token")) {
+      return "This recovery link uses an unsupported format for PKCE. Please request a fresh password recovery link.";
+    }
+    return null;
   }, [location.hash, location.search]);
+
+  const hasPendingCode = Boolean(code) && !session && !linkError && !recoveryError && status !== "saved";
+
+  useEffect(() => {
+    if (loading || session || linkError || status === "saved" || !code) return;
+
+    let active = true;
+
+    if (!exchangePromiseRef.current) {
+      exchangePromiseRef.current = supabase.auth
+        .exchangeCodeForSession(code)
+        .then(({ error: exchangeError }) => {
+          if (!exchangeError) return null;
+          const msg = exchangeError.message.toLowerCase();
+          if (msg.includes("code verifier") || msg.includes("pkce")) {
+            return "This recovery link could not be verified in this browser. Open the link in the same browser where you requested it, or request a new link.";
+          }
+          if (msg.includes("expired") || msg.includes("invalid")) {
+            return "This password reset link is invalid, expired, or has already been used.";
+          }
+          return exchangeError.message || "Unable to verify this recovery link.";
+        });
+    }
+
+    void exchangePromiseRef.current.then((errMsg) => {
+      if (!active || !errMsg) return;
+      setRecoveryError(errMsg);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [code, loading, linkError, session, status]);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (status !== "idle") return;
+    if (status !== "idle" || !session) return;
 
     if (password.length < 8) {
       setError("Use at least 8 characters for your new password.");
@@ -75,12 +120,13 @@ export default function ResetPassword() {
           Reset password.
         </h1>
 
-        {loading ? (
+        {loading || hasPendingCode ? (
           <p className="mt-6 text-[15px] text-[var(--muted)]">Validating recovery link…</p>
-        ) : linkError || (!session && status !== "saved") ? (
+        ) : linkError || recoveryError || (!session && status !== "saved") ? (
           <div className="mt-6 rounded-[18px] border border-[var(--line)] bg-[var(--surface-raised)] p-6">
             <p className="text-[15px] font-semibold text-[var(--danger)]">
               {linkError ??
+                recoveryError ??
                 "This recovery link is invalid, expired, or has already been used."}
             </p>
             <p className="mt-2 text-[14px] leading-[1.6] text-[var(--muted)]">

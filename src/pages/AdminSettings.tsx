@@ -1,16 +1,39 @@
 import { useState } from "react";
 import { Check, KeyRound, Laptop, ShieldCheck } from "lucide-react";
+import { useAuth } from "../components/auth/authContext";
+import { supabase } from "../lib/supabase";
 
 export default function AdminSettings() {
+  const { profile } = useAuth();
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [newPassword, setNewPassword] = useState("");
+  const [updatingPassword, setUpdatingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordSaved, setPasswordSaved] = useState(false);
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
   const [secondarySessionActive, setSecondarySessionActive] = useState(true);
 
-  const handlePasswordSubmit = (event: React.FormEvent) => {
+  const handlePasswordSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (newPassword.trim().length < 8) return;
+    if (updatingPassword) return;
+    if (newPassword.trim().length < 8) {
+      setPasswordError("Password must be at least 8 characters.");
+      return;
+    }
+
+    setPasswordError(null);
+    setPasswordSaved(false);
+    setUpdatingPassword(true);
+
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+
+    setUpdatingPassword(false);
+
+    if (error) {
+      setPasswordError(error.message || "Unable to update password right now.");
+      return;
+    }
+
     setPasswordSaved(true);
     setPasswordOpen(false);
     setNewPassword("");
@@ -35,10 +58,10 @@ export default function AdminSettings() {
           </h2>
           <dl className="mt-5 grid gap-x-10 gap-y-5 sm:grid-cols-2">
             {[
-              { label: "Name", value: "Administrator" },
-              { label: "Email", value: "ops@pgstay.com" },
+              { label: "Name", value: profile?.full_name?.trim() || "Platform Admin" },
+              { label: "Email", value: profile?.email?.trim() || "—" },
               { label: "Role", value: "Platform administrator" },
-              { label: "Last sign-in", value: "Today · 08:12" },
+              { label: "Status", value: profile?.account_status || "Active" },
             ].map((detail) => (
               <div key={detail.label}>
                 <dt className="text-[12.5px] text-[var(--muted-2)]">{detail.label}</dt>
@@ -74,6 +97,7 @@ export default function AdminSettings() {
                 onClick={() => {
                   setPasswordOpen((open) => !open);
                   setPasswordSaved(false);
+                  setPasswordError(null);
                 }}
                 className="text-[14px] font-semibold text-[var(--forest-deep)] transition-colors hover:text-[var(--forest)]"
               >
@@ -83,24 +107,34 @@ export default function AdminSettings() {
 
             {passwordOpen && (
               <form
-                onSubmit={handlePasswordSubmit}
+                onSubmit={(e) => void handlePasswordSubmit(e)}
                 className="flex flex-wrap items-center gap-3 border-b border-[var(--line)] py-4"
               >
                 <input
                   type="password"
                   value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
+                  onChange={(e) => {
+                    setNewPassword(e.target.value);
+                    if (passwordError) setPasswordError(null);
+                  }}
                   placeholder="New password (min 8 characters)"
+                  autoComplete="new-password"
                   minLength={8}
                   required
                   className="h-[42px] min-w-[240px] flex-1 rounded-full border border-[var(--line-strong)] bg-[var(--surface-raised)] px-4 text-[14px] text-[var(--ink)] outline-none focus:border-[var(--forest-deep)]"
                 />
                 <button
                   type="submit"
-                  className="h-[42px] rounded-full bg-[var(--btn-bg)] px-5 text-[13.5px] font-semibold text-[var(--btn-fg)] transition hover:opacity-90"
+                  disabled={updatingPassword}
+                  className="h-[42px] rounded-full bg-[var(--btn-bg)] px-5 text-[13.5px] font-semibold text-[var(--btn-fg)] transition hover:opacity-90 disabled:opacity-60"
                 >
-                  Update password
+                  {updatingPassword ? "Updating…" : "Update password"}
                 </button>
+                {passwordError && (
+                  <p role="alert" className="w-full text-[13px] font-medium text-[var(--danger)]">
+                    {passwordError}
+                  </p>
+                )}
               </form>
             )}
 

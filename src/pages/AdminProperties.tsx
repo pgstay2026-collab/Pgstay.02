@@ -143,13 +143,27 @@ export default function AdminProperties() {
                     {property.availableBeds}/{property.totalBeds}
                   </Td>
                   <Td>
-                    <button
-                      type="button"
-                      onClick={() => setConfirm({ id: property.id, next })}
-                      className="text-[14px] font-semibold text-[var(--forest-deep)] transition-colors hover:text-[var(--forest)]"
-                    >
-                      {property.publication === "Published" ? "Unpublish" : "Publish"}
-                    </button>
+                    {property.publication === "Published" ? (
+                      <button
+                        type="button"
+                        onClick={() => setConfirm({ id: property.id, next })}
+                        className="text-[14px] font-semibold text-[var(--forest-deep)] transition-colors hover:text-[var(--forest)]"
+                      >
+                        Unpublish
+                      </button>
+                    ) : property.verification !== "Verified" ? (
+                      <span className="text-[13px] text-[var(--muted-2)]">Verify first</span>
+                    ) : property.totalBeds <= 0 ? (
+                      <span className="text-[13px] text-[var(--muted-2)]">Add beds first</span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirm({ id: property.id, next })}
+                        className="text-[14px] font-semibold text-[var(--forest-deep)] transition-colors hover:text-[var(--forest)]"
+                      >
+                        Publish
+                      </button>
+                    )}
                   </Td>
                 </Tr>
               );
@@ -178,7 +192,7 @@ export default function AdminProperties() {
         onClose={() => setConfirm(null)}
         onConfirm={() => {
           if (!confirm) return;
-          setPublication(confirm.id, confirm.next);
+          void setPublication(confirm.id, confirm.next);
         }}
       />
     </div>

@@ -23,13 +23,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
   const activeUserIdRef = useRef<string | null>(null);
+  const loadSeqRef = useRef(0);
 
   const loadAccountData = useCallback(async (userId: string): Promise<ProfileRow | null> => {
+    const seq = ++loadSeqRef.current;
+
     const { data: profileData, error: profileError } = await supabase
       .from("profiles")
       .select("*")
       .eq("id", userId)
       .maybeSingle();
+
+    if (seq !== loadSeqRef.current) return null;
 
     if (profileError || !profileData) {
       setProfile(null);
@@ -44,6 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (profileData.account_status !== "Active") {
       await supabase.auth.signOut();
+      if (seq !== loadSeqRef.current) return null;
       setSession(null);
       setProfile(null);
       setStudentRecord(null);
@@ -66,6 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .select("*")
         .eq("user_id", userId)
         .maybeSingle();
+      if (seq !== loadSeqRef.current) return null;
       setStudentRecord(studentData ?? null);
       setOwnerRecord(null);
       setOwnerHasProperties(null);
@@ -75,6 +82,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .select("*")
         .eq("user_id", userId)
         .maybeSingle();
+      if (seq !== loadSeqRef.current) return null;
       setOwnerRecord(ownerData ?? null);
       setStudentRecord(null);
       if (ownerData?.id) {
@@ -82,6 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           .from("properties")
           .select("id", { count: "exact", head: true })
           .eq("owner_id", ownerData.id);
+        if (seq !== loadSeqRef.current) return null;
         setOwnerHasProperties(countError ? null : (count ?? 0) > 0);
       } else {
         setOwnerHasProperties(false);
@@ -103,6 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(nextSession);
 
       if (!nextSession?.user) {
+        ++loadSeqRef.current;
         activeUserIdRef.current = null;
         setProfile(null);
         setStudentRecord(null);
@@ -134,12 +144,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [loadAccountData]);
 
   const refreshProfile = useCallback(async () => {
-    const userId = activeUserIdRef.current ?? session?.user?.id;
+    let userId = activeUserIdRef.current;
+    if (!userId) {
+      const { data } = await supabase.auth.getUser();
+      userId = data.user?.id ?? null;
+      if (userId) activeUserIdRef.current = userId;
+    }
     if (!userId) return null;
     return loadAccountData(userId);
-  }, [loadAccountData, session]);
+  }, [loadAccountData]);
 
   const signOut = useCallback(async () => {
+    ++loadSeqRef.current;
     await supabase.auth.signOut();
     activeUserIdRef.current = null;
     setSession(null);

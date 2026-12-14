@@ -22,6 +22,17 @@ export interface CreatePropertyInput {
   amenities?: string[];
 }
 
+export interface SubmitVerificationInput {
+  documentName?: string;
+  uploadedDoc?: {
+    storagePath: string;
+    fileName: string;
+    mimeType: string;
+    sizeBytes: number;
+  } | null;
+  notes?: string;
+}
+
 export interface OwnerContextValue {
   profile: OwnerProfile;
   properties: OwnerProperty[];
@@ -75,6 +86,10 @@ export interface OwnerContextValue {
   ) => Promise<{ ok: boolean; error?: string }>;
   updateProfile: (
     patch: Partial<OwnerProfile>
+  ) => Promise<{ ok: boolean; error?: string }>;
+  submitPropertyVerification: (
+    propertyId: string,
+    input?: SubmitVerificationInput
   ) => Promise<{ ok: boolean; error?: string }>;
   logout: () => void;
 }

@@ -12,8 +12,12 @@ import {
   type Room,
   type VerificationStatus,
 } from "../../lib/ownerData";
-import type { Database } from "../../lib/database.types";
-import { OwnerContext, type CreatePropertyInput } from "./ownerContext";
+import type { Database, Json } from "../../lib/database.types";
+import {
+  OwnerContext,
+  type CreatePropertyInput,
+  type SubmitVerificationInput,
+} from "./ownerContext";
 import { useResidents } from "../residents/residentContext";
 import { useAuth } from "../auth/authContext";
 import { supabase } from "../../lib/supabase";
@@ -100,7 +104,15 @@ function toVerificationStatus(raw: string | undefined): VerificationStatus {
   return "Unverified";
 }
 
-function mapDbProperty(row: DbPropertyRow, rooms: Room[] = []): OwnerProperty {
+type DbPropSubRow = Database["public"]["Tables"]["property_verification_submissions"]["Row"];
+type DbPropEventRow = Database["public"]["Tables"]["property_verification_events"]["Row"];
+
+function mapDbProperty(
+  row: DbPropertyRow,
+  rooms: Room[] = [],
+  latestSub?: DbPropSubRow,
+  events: DbPropEventRow[] = []
+): OwnerProperty {
   const images = Array.isArray(row.images)
     ? row.images.filter((item): item is string => typeof item === "string")
     : [];
@@ -133,6 +145,22 @@ function mapDbProperty(row: DbPropertyRow, rooms: Room[] = []): OwnerProperty {
           : "Co-living",
     verification: toVerificationStatus(row.verification_status),
     publication: row.publication_status === "Published" ? "Published" : "Unpublished",
+    rawPublicationStatus:
+      row.publication_status === "Published" ||
+      row.publication_status === "Unpublished" ||
+      row.publication_status === "Archived"
+        ? row.publication_status
+        : "Draft",
+    latestSubmissionId: latestSub?.id,
+    latestSubmissionStatus: latestSub?.status,
+    rejectionReason: latestSub?.rejection_reason ?? null,
+    reviewerNotes: latestSub?.reviewer_notes ?? null,
+    verificationHistory: events.map((ev) => ({
+      id: ev.id,
+      date: formatEnquiryDate(ev.created_at),
+      event: ev.event_type,
+      note: ev.explanation,
+    })),
     image: images[0] ?? "/images/property-1.jpg",
     gallery: images,
     about: row.description,
@@ -146,7 +174,9 @@ function mapDbProperty(row: DbPropertyRow, rooms: Room[] = []): OwnerProperty {
 function assembleProperties(
   propRows: DbPropertyRow[],
   roomRows: DbRoomRow[],
-  bedRows: DbBedRow[]
+  bedRows: DbBedRow[],
+  subRows: DbPropSubRow[] = [],
+  eventRows: DbPropEventRow[] = []
 ): OwnerProperty[] {
   const bedsByRoom = new Map<string, Bed[]>();
   for (const b of bedRows) {
@@ -160,7 +190,26 @@ function assembleProperties(
     list.push(mapDbRoom(r, bedsByRoom.get(r.id) ?? []));
     roomsByProp.set(r.property_id, list);
   }
-  return propRows.map((p) => mapDbProperty(p, roomsByProp.get(p.id) ?? []));
+  const latestSubByProp = new Map<string, DbPropSubRow>();
+  for (const sub of subRows) {
+    if (!latestSubByProp.has(sub.property_id)) {
+      latestSubByProp.set(sub.property_id, sub);
+    }
+  }
+  const eventsByProp = new Map<string, DbPropEventRow[]>();
+  for (const ev of eventRows) {
+    const list = eventsByProp.get(ev.property_id) ?? [];
+    list.push(ev);
+    eventsByProp.set(ev.property_id, list);
+  }
+  return propRows.map((p) =>
+    mapDbProperty(
+      p,
+      roomsByProp.get(p.id) ?? [],
+      latestSubByProp.get(p.id),
+      eventsByProp.get(p.id) ?? []
+    )
+  );
 }
 
 function buildPropertySlug(name: string): string {
@@ -197,7 +246,7 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
   const { registrations } = useResidents();
 
   const loadInventory = useCallback(async (ownerId: string) => {
-    const [propRes, roomRes, bedRes] = await Promise.all([
+    const [propRes, roomRes, bedRes, subRes, eventRes] = await Promise.all([
       supabase
         .from("properties")
         .select("*")
@@ -214,6 +263,16 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
         .select("*")
         .eq("owner_id", ownerId)
         .order("bed_number", { ascending: true }),
+      supabase
+        .from("property_verification_submissions")
+        .select("*")
+        .eq("owner_id", ownerId)
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("property_verification_events")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(200),
     ]);
 
     if (propRes.error) {
@@ -228,7 +287,13 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
 
     return {
       ok: true as const,
-      data: assembleProperties(propRes.data ?? [], roomRes.data ?? [], bedRes.data ?? []),
+      data: assembleProperties(
+        propRes.data ?? [],
+        roomRes.data ?? [],
+        bedRes.data ?? [],
+        subRes.data ?? [],
+        eventRes.data ?? []
+      ),
     };
   }, []);
 
@@ -844,6 +909,123 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
     [authProfile, refreshProfile]
   );
 
+  const submitPropertyVerification = useCallback(
+    async (
+      propertyId: string,
+      input: SubmitVerificationInput = {}
+    ): Promise<{ ok: boolean; error?: string }> => {
+      if (!ownerRecord?.id) {
+        return { ok: false, error: "Authenticated owner record not found." };
+      }
+
+      const target = properties.find((p) => p.id === propertyId);
+      if (!target) {
+        return { ok: false, error: "Property not found." };
+      }
+      if (target.verification === "Verified") {
+        return { ok: false, error: "This property is already verified." };
+      }
+      if (target.verification === "Pending Review") {
+        return { ok: false, error: "A verification submission is already pending review." };
+      }
+
+      const { data: activeSub, error: checkErr } = await supabase
+        .from("property_verification_submissions")
+        .select("id, status")
+        .eq("property_id", propertyId)
+        .eq("owner_id", ownerRecord.id)
+        .in("status", ["Pending Review", "Additional Information Required", "Unsubmitted"])
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (checkErr) {
+        return { ok: false, error: checkErr.message || "Unable to check existing submissions." };
+      }
+
+      if (activeSub?.status === "Pending Review") {
+        return { ok: false, error: "A verification submission is already pending review." };
+      }
+
+      const evidenceMeta = input.uploadedDoc
+        ? {
+            storage_path: input.uploadedDoc.storagePath,
+            file_name: input.uploadedDoc.fileName,
+            mime_type: input.uploadedDoc.mimeType,
+            size_bytes: input.uploadedDoc.sizeBytes,
+            document_type: input.documentName || "Ownership proof",
+          }
+        : { document_type: input.documentName || "Ownership proof" };
+
+      const genderPolicy: "Boys" | "Girls" | "Co-ed" =
+        target.category === "Boys"
+          ? "Boys"
+          : target.category === "Girls"
+            ? "Girls"
+            : "Co-ed";
+
+      const snapshot = {
+        name: target.name,
+        property_type: target.propertyType || "PG",
+        gender_policy: genderPolicy,
+        address_line1: target.address,
+        locality: target.locality,
+        city: target.city,
+        state: target.state || "",
+        postal_code: target.postalCode || "",
+      };
+
+      const notes = input.notes?.trim() || null;
+
+      if (
+        activeSub &&
+        (activeSub.status === "Unsubmitted" ||
+          activeSub.status === "Additional Information Required")
+      ) {
+        const { error: updateErr } = await supabase
+          .from("property_verification_submissions")
+          .update({
+            evidence_metadata: evidenceMeta as unknown as NonNullable<Json>,
+            property_snapshot: snapshot as unknown as NonNullable<Json>,
+            submission_notes: notes,
+            status: "Pending Review",
+          })
+          .eq("id", activeSub.id);
+
+        if (updateErr) {
+          return {
+            ok: false,
+            error: updateErr.message || "Unable to resubmit property for verification.",
+          };
+        }
+      } else {
+        const insertPayload = {
+          property_id: propertyId,
+          owner_id: ownerRecord.id,
+          evidence_metadata: evidenceMeta as unknown as Json,
+          property_snapshot: snapshot as unknown as Json,
+          submission_notes: notes,
+          status: "Pending Review",
+        } as unknown as Database["public"]["Tables"]["property_verification_submissions"]["Insert"];
+
+        const { error: insertErr } = await supabase
+          .from("property_verification_submissions")
+          .insert(insertPayload);
+
+        if (insertErr) {
+          return {
+            ok: false,
+            error: insertErr.message || "Unable to submit property for verification.",
+          };
+        }
+      }
+
+      await Promise.all([fetchProperties(), refreshProfile()]);
+      return { ok: true };
+    },
+    [fetchProperties, ownerRecord, properties, refreshProfile]
+  );
+
   const logout = useCallback(async () => {
     await signOut();
     navigate("/");
@@ -872,6 +1054,7 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
       setBedStatus,
       updateEnquiryStatus,
       updateProfile,
+      submitPropertyVerification,
       logout,
     }),
     [
@@ -896,6 +1079,7 @@ export function OwnerProvider({ children }: { children: ReactNode }) {
       setBedStatus,
       updateEnquiryStatus,
       updateProfile,
+      submitPropertyVerification,
       logout,
     ]
   );

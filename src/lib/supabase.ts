@@ -21,13 +21,24 @@ export function setAuthPersistence(rememberMe: boolean): void {
   }
 }
 
+function isPkceVerifierKey(key: string): boolean {
+  return key.includes("-code-verifier");
+}
+
 function createAdaptiveAuthStorage(): SupportedStorage | undefined {
   if (typeof window === "undefined") return undefined;
+
+  const resolveStorages = (key: string): { primary: Storage; secondary: Storage } => {
+    const persist = isPkceVerifierKey(key) || getAuthPersistence();
+    return persist
+      ? { primary: window.localStorage, secondary: window.sessionStorage }
+      : { primary: window.sessionStorage, secondary: window.localStorage };
+  };
 
   return {
     getItem(key: string): string | null {
       try {
-        const primary = getAuthPersistence() ? window.localStorage : window.sessionStorage;
+        const { primary } = resolveStorages(key);
         return primary.getItem(key);
       } catch {
         return null;
@@ -35,9 +46,7 @@ function createAdaptiveAuthStorage(): SupportedStorage | undefined {
     },
     setItem(key: string, value: string): void {
       try {
-        const persist = getAuthPersistence();
-        const primary = persist ? window.localStorage : window.sessionStorage;
-        const secondary = persist ? window.sessionStorage : window.localStorage;
+        const { primary, secondary } = resolveStorages(key);
         primary.setItem(key, value);
         secondary.removeItem(key);
       } catch {
@@ -46,8 +55,9 @@ function createAdaptiveAuthStorage(): SupportedStorage | undefined {
     },
     removeItem(key: string): void {
       try {
-        window.localStorage.removeItem(key);
-        window.sessionStorage.removeItem(key);
+        const { primary, secondary } = resolveStorages(key);
+        primary.removeItem(key);
+        secondary.removeItem(key);
       } catch {
         /* storage unavailable */
       }
@@ -81,6 +91,7 @@ export function createSupabaseClient(
       persistSession: true,
       autoRefreshToken: true,
       detectSessionInUrl: true,
+      flowType: "pkce",
       storageKey: "pgstay.auth.token",
       storage: createAdaptiveAuthStorage(),
     },
@@ -90,8 +101,18 @@ export function createSupabaseClient(
 const supabaseUrl = requireEnv("VITE_SUPABASE_URL");
 const supabasePublishableKey = requireEnv("VITE_SUPABASE_PUBLISHABLE_KEY");
 
+const globalForSupabase = globalThis as typeof globalThis & {
+  __pgstaySupabase?: SupabaseClient<Database>;
+};
+
 /**
  * Single shared Supabase client for the PGStay frontend.
  * Uses only the public project URL and publishable key from .env.local.
+ * Cached on globalThis so Vite HMR reuses the existing GoTrueClient instance.
  */
-export const supabase = createSupabaseClient(supabaseUrl, supabasePublishableKey);
+export const supabase: SupabaseClient<Database> =
+  globalForSupabase.__pgstaySupabase ??
+  (globalForSupabase.__pgstaySupabase = createSupabaseClient(
+    supabaseUrl,
+    supabasePublishableKey
+  ));

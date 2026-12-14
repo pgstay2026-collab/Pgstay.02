@@ -13,7 +13,13 @@ export default function AdminOwnerVerification() {
   const rows = useMemo(() => {
     const term = query.trim().toLowerCase();
     return owners.filter((owner) => {
-      if (onlyPending && owner.verification !== "Pending Review") return false;
+      if (
+        onlyPending &&
+        owner.verification !== "Pending Review" &&
+        owner.verification !== "Additional Information Required"
+      ) {
+        return false;
+      }
       if (!term) return true;
       return [owner.name, owner.businessName, owner.email, owner.phone].some((value) =>
         value.toLowerCase().includes(term)

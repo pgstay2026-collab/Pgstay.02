@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, Loader2, Mail } from "lucide-react";
 import { Link } from "react-router-dom";
 import AuthSplitLayout from "../components/auth/AuthSplitLayout";
@@ -6,15 +6,25 @@ import { AuthField } from "../components/auth/AuthField";
 import { supabase } from "../lib/supabase";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const RESEND_COOLDOWN_SEC = 60;
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | undefined>();
   const [status, setStatus] = useState<"idle" | "loading" | "sent">("idle");
+  const [cooldown, setCooldown] = useState(0);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setCooldown((current) => Math.max(0, current - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldown]);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (status === "loading") return;
+    if (status === "loading" || cooldown > 0) return;
 
     const trimmed = email.trim().toLowerCase();
     if (!trimmed) {
@@ -35,10 +45,22 @@ export default function ForgotPassword() {
 
     if (resetError) {
       setStatus("idle");
-      setError(resetError.message || "Unable to send recovery email right now.");
+      const msg = resetError.message?.toLowerCase() ?? "";
+      if (
+        resetError.status === 429 ||
+        msg.includes("rate limit") ||
+        msg.includes("too many") ||
+        msg.includes("429")
+      ) {
+        setCooldown(RESEND_COOLDOWN_SEC);
+        setError("Too many recovery requests. Please wait 60 seconds before trying again.");
+      } else {
+        setError(resetError.message || "Unable to send recovery email right now.");
+      }
       return;
     }
 
+    setCooldown(RESEND_COOLDOWN_SEC);
     setStatus("sent");
   };
 
@@ -70,10 +92,11 @@ export default function ForgotPassword() {
             <div className="mt-6 flex flex-wrap items-center gap-4">
               <button
                 type="button"
+                disabled={cooldown > 0}
                 onClick={() => setStatus("idle")}
-                className="text-[14px] font-semibold text-[var(--forest-deep)] hover:underline underline-offset-4"
+                className="text-[14px] font-semibold text-[var(--forest-deep)] hover:underline underline-offset-4 disabled:cursor-not-allowed disabled:text-[var(--muted-2)] disabled:no-underline"
               >
-                Use another email
+                {cooldown > 0 ? `Resend available in ${cooldown}s` : "Use another email"}
               </button>
               <Link
                 to="/login"
@@ -101,12 +124,16 @@ export default function ForgotPassword() {
 
             <button
               type="submit"
-              disabled={status === "loading"}
-              className="inline-flex h-[56px] w-full items-center justify-center gap-2.5 rounded-full bg-[var(--btn-bg)] px-8 text-[17px] font-semibold text-[var(--btn-fg)] shadow-[0_18px_34px_-18px_rgba(18,38,28,0.85)] transition duration-300 hover:scale-[1.02] active:scale-[0.99] disabled:opacity-90"
+              disabled={status === "loading" || cooldown > 0}
+              className="inline-flex h-[56px] w-full items-center justify-center gap-2.5 rounded-full bg-[var(--btn-bg)] px-8 text-[17px] font-semibold text-[var(--btn-fg)] shadow-[0_18px_34px_-18px_rgba(18,38,28,0.85)] transition duration-300 hover:scale-[1.02] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-75 disabled:hover:scale-100"
             >
               {status === "loading" && <Loader2 size={18} strokeWidth={2.2} className="animate-spin" />}
-              {status === "loading" ? "Sending recovery link" : "Send recovery link"}
-              {status !== "loading" && <ArrowRight size={18} strokeWidth={2.2} />}
+              {status === "loading"
+                ? "Sending recovery link"
+                : cooldown > 0
+                  ? `Wait ${cooldown}s to resend`
+                  : "Send recovery link"}
+              {status !== "loading" && cooldown === 0 && <ArrowRight size={18} strokeWidth={2.2} />}
             </button>
           </form>
         )}

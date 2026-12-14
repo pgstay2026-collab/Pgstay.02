@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
-import { Check, ShieldCheck, X } from "lucide-react";
+import { Check, Loader2, ShieldCheck, X } from "lucide-react";
 import type { ReviewDecision } from "./adminContext";
 
 interface ReviewDialogProps {
   open: boolean;
   subject: string;
   decision: ReviewDecision;
+  submitting?: boolean;
+  error?: string | null;
+  onClearError?: () => void;
   onClose: () => void;
   onConfirm: (reason: string) => void;
 }
@@ -32,6 +35,9 @@ export default function ReviewDialog({
   open,
   subject,
   decision,
+  submitting = false,
+  error = null,
+  onClearError,
   onClose,
   onConfirm,
 }: ReviewDialogProps) {
@@ -39,9 +45,11 @@ export default function ReviewDialog({
   const requiresReason = decision !== "Approved";
 
   const handleClose = useCallback(() => {
+    if (submitting) return;
     setReason("");
+    onClearError?.();
     onClose();
-  }, [onClose]);
+  }, [onClearError, onClose, submitting]);
 
   useEffect(() => {
     if (!open) return;
@@ -103,7 +111,10 @@ export default function ReviewDialog({
                 id="review-reason"
                 rows={4}
                 value={reason}
-                onChange={(event) => setReason(event.target.value)}
+                onChange={(event) => {
+                  setReason(event.target.value);
+                  if (error) onClearError?.();
+                }}
                 placeholder={
                   decision === "Rejected"
                     ? "Explain why the verification could not be completed."
@@ -119,25 +130,36 @@ export default function ReviewDialog({
             </div>
           )}
 
+          {error && (
+            <p role="alert" className="mt-5 text-[13.5px] font-medium text-[var(--danger)]">
+              {error}
+            </p>
+          )}
+
           <div className="mt-7 flex flex-wrap items-center gap-4">
             <button
               type="button"
-              disabled={!canConfirm}
-              onClick={() => onConfirm(reason.trim())}
+              disabled={!canConfirm || submitting}
+              onClick={() => {
+                if (error) onClearError?.();
+                onConfirm(reason.trim());
+              }}
               className={`inline-flex h-[48px] items-center gap-2.5 rounded-full px-7 text-[15px] font-semibold transition duration-300 ${
                 decision === "Approved"
                   ? "bg-[var(--btn-bg)] text-[var(--btn-fg)] hover:scale-[1.03]"
                   : "bg-[var(--danger)] text-white hover:scale-[1.03]"
               } disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:scale-100`}
             >
-              {decision === "Approved" && <Check size={17} strokeWidth={2.4} />}
-              {decision !== "Approved" && <ShieldCheck size={17} strokeWidth={2} />}
-              {copy.cta}
+              {submitting && <Loader2 size={17} strokeWidth={2.2} className="animate-spin" />}
+              {!submitting && decision === "Approved" && <Check size={17} strokeWidth={2.4} />}
+              {!submitting && decision !== "Approved" && <ShieldCheck size={17} strokeWidth={2} />}
+              {submitting ? "Saving…" : copy.cta}
             </button>
             <button
               type="button"
+              disabled={submitting}
               onClick={handleClose}
-              className="text-[14.5px] font-medium text-[var(--muted-2)] transition-colors hover:text-[var(--ink)]"
+              className="text-[14.5px] font-medium text-[var(--muted-2)] transition-colors hover:text-[var(--ink)] disabled:opacity-50"
             >
               Cancel
             </button>

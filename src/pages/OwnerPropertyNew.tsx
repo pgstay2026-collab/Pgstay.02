@@ -105,7 +105,7 @@ export default function OwnerPropertyNew() {
     }
 
     setSaving(false);
-    navigate("/owner/properties");
+    navigate(`/owner/property/${result.property.id}`);
   };
 
   return (
@@ -398,7 +398,7 @@ export default function OwnerPropertyNew() {
             ) : (
               <Check size={17} strokeWidth={2.3} />
             )}
-            {saving ? "Submitting…" : "Submit property"}
+            {saving ? "Saving…" : "Save & continue"}
           </button>
           <Link
             to="/owner/properties"
